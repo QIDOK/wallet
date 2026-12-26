@@ -51,6 +51,6 @@ final class Entries
 
         sort($ids);
 
-        return array_values($ids);
+        return $ids;
     }
 }

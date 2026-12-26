@@ -18,7 +18,7 @@ final class EntriesTest extends TestCase
             new EntryData('b', 1000),
         ]);
 
-        self::assertTrue(true);
+        $this->addToAssertionCount(1);
     }
 
     public function test_unbalanced_posting_is_rejected(): void
@@ -68,6 +68,6 @@ final class EntriesTest extends TestCase
             new EntryData('fees', 50),
         ]);
 
-        self::assertTrue(true);
+        $this->addToAssertionCount(1);
     }
 }
