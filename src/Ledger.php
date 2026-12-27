@@ -175,6 +175,15 @@ final class Ledger
         }
     }
 
+    public function findAccount(string $code, string $currency): ?Account
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM accounts WHERE code = ? AND currency = ?');
+        $stmt->execute([$code, $currency]);
+        $data = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $data === false ? null : Account::fromRow($data);
+    }
+
     public function account(string $accountId): Account
     {
         $stmt = $this->pdo->prepare('SELECT * FROM accounts WHERE id = ?');
