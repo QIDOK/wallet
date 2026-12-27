@@ -35,4 +35,26 @@ final class MoneyTest extends TestCase
 
         new Money(100, 'rub');
     }
+
+    public function test_parses_major_units_without_floats(): void
+    {
+        self::assertSame(149999, Money::ofMajor('1499.99')->minorUnits);
+        self::assertSame(100000, Money::ofMajor('1000')->minorUnits);
+        self::assertSame(1050, Money::ofMajor('10.5')->minorUnits);
+        self::assertSame(1005, Money::ofMajor('10.05')->minorUnits);
+    }
+
+    public function test_rejects_bad_major_input(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        Money::ofMajor('10.999');
+    }
+
+    public function test_formats_for_humans(): void
+    {
+        self::assertSame('1499.99 RUB', Money::of(149999)->format());
+        self::assertSame('-0.50 RUB', Money::of(-50)->format());
+        self::assertSame('0.05 RUB', Money::of(5)->format());
+    }
 }

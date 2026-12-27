@@ -1,0 +1,185 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Wallet\AccountType;
+use Wallet\Ledger;
+use Wallet\Money;
+use Wallet\Persistence\Connection;
+use Wallet\Persistence\Migrator;
+use Wallet\WalletService;
+
+require dirname(__DIR__).'/vendor/autoload.php';
+
+$command = $argv[1] ?? null;
+
+$usage = <<<TXT
+wallet - double-entry ledger CLI
+
+usage:
+  wallet migrate
+  wallet account:create <code> <currency> [--type=liability] [--allow-negative]
+  wallet accounts
+  wallet deposit <code> <currency> <amount-major> [--ref=...] [--idem=...]
+  wallet withdraw <code> <currency> <amount-major> [--ref=...] [--idem=...]
+  wallet transfer <from-code> <to-code> <currency> <amount-major> [--ref=...]
+  wallet balance <code> <currency>
+  wallet history <code> <currency>
+
+amounts are major units, e.g. 1499.99
+TXT;
+
+if ($command === null || $command === 'help') {
+    echo $usage."\n";
+    exit($command === null ? 1 : 0);
+}
+
+$pdo = Connection::fromEnv();
+$ledger = new Ledger($pdo);
+$service = new WalletService($ledger);
+
+$options = [];
+$args = [];
+
+foreach (array_slice($argv, 2) as $arg) {
+    if (str_starts_with($arg, '--')) {
+        $parts = explode('=', substr($arg, 2), 2);
+        $options[$parts[0]] = $parts[1] ?? true;
+    } else {
+        $args[] = $arg;
+    }
+}
+
+$fail = static function (string $message): never {
+    fwrite(STDERR, "error: {$message}\n");
+    exit(1);
+};
+
+$findAccount = static function (string $code, string $currency) use ($ledger, $fail): Wallet\Account {
+    $account = $ledger->findAccount($code, $currency);
+
+    if ($account === null) {
+        $fail("account {$code} in {$currency} not found");
+    }
+
+    return $account;
+};
+
+$parseMoney = static function (string $raw, string $currency) use ($fail): Money {
+    if (! preg_match('/^\d+(\.\d{1,2})?$/', $raw)) {
+        $fail("bad amount: {$raw}");
+    }
+
+    return Money::ofMajor($raw, $currency);
+};
+
+switch ($command) {
+    case 'migrate':
+        $migrator = new Migrator($pdo, dirname(__DIR__).'/migrations');
+        $applied = $migrator->migrate();
+
+        if ($applied === []) {
+            echo "nothing to migrate\n";
+        } else {
+            foreach ($applied as $migration) {
+                echo "applied {$migration}\n";
+            }
+        }
+        break;
+
+    case 'account:create':
+        [$code, $currency] = [$args[0] ?? null, $args[1] ?? null];
+
+        if ($code === null || $currency === null) {
+            $fail('account:create needs code and currency');
+        }
+
+        $type = AccountType::tryFrom($options['type'] ?? 'liability') ?? $fail('unknown account type');
+
+        $account = $ledger->createAccount($code, $currency, $type, isset($options['allow-negative']));
+        echo "created {$account->code} {$account->currency} ({$account->id})\n";
+        break;
+
+    case 'accounts':
+        $rows = $pdo->query('SELECT code, currency, type, allow_negative FROM accounts ORDER BY code, currency');
+        foreach ($rows as $row) {
+            printf("%-24s %-4s %-10s %s\n", $row['code'], $row['currency'], $row['type'], $row['allow_negative'] === true || $row['allow_negative'] === 't' ? 'allow-negative' : '');
+        }
+        break;
+
+    case 'deposit':
+    case 'withdraw':
+        [$code, $currency, $amount] = [$args[0] ?? null, $args[1] ?? null, $args[2] ?? null];
+
+        if ($code === null || $currency === null || $amount === null) {
+            $fail("{$command} needs code, currency and amount");
+        }
+
+        $account = $findAccount($code, $currency);
+        $money = $parseMoney($amount, $currency);
+
+        $id = $command === 'deposit'
+            ? $service->deposit($account, $money, $options['ref'] ?? null, $options['idem'] ?? null)
+            : $service->withdraw($account, $money, $options['ref'] ?? null, $options['idem'] ?? null);
+
+        echo "{$command} ok, transaction {$id}\n";
+        break;
+
+    case 'transfer':
+        [$from, $to, $currency, $amount] = [$args[0] ?? null, $args[1] ?? null, $args[2] ?? null, $args[3] ?? null];
+
+        if ($from === null || $to === null || $currency === null || $amount === null) {
+            $fail('transfer needs from-code, to-code, currency and amount');
+        }
+
+        $fromAccount = $findAccount($from, $currency);
+        $toAccount = $findAccount($to, $currency);
+        $money = $parseMoney($amount, $currency);
+
+        $id = $service->transfer($fromAccount, $toAccount, $money, $options['ref'] ?? null, $options['idem'] ?? null);
+        echo "transfer ok, transaction {$id}\n";
+        break;
+
+    case 'balance':
+        [$code, $currency] = [$args[0] ?? null, $args[1] ?? null];
+
+        if ($code === null || $currency === null) {
+            $fail('balance needs code and currency');
+        }
+
+        $account = $findAccount($code, $currency);
+        $balance = $ledger->balance($account->id);
+        echo $balance->format()."\n";
+        break;
+
+    case 'history':
+        [$code, $currency] = [$args[0] ?? null, $args[1] ?? null];
+
+        if ($code === null || $currency === null) {
+            $fail('history needs code and currency');
+        }
+
+        $account = $findAccount($code, $currency);
+
+        $rows = $pdo->prepare(
+            'SELECT e.amount_minor, e.created_at, t.kind, t.reference
+             FROM entries e JOIN transactions t ON t.id = e.transaction_id
+             WHERE e.account_id = ? ORDER BY e.created_at, t.id',
+        );
+        $rows->execute([$account->id]);
+
+        foreach ($rows as $row) {
+            printf(
+                "%s %-10s %+0.2f %s\n",
+                date('Y-m-d H:i:s', (int) $row['created_at']),
+                $row['kind'],
+                $row['amount_minor'] / 100,
+                $row['reference'] ?? '',
+            );
+        }
+        break;
+
+    default:
+        $fail("unknown command {$command}");
+}
