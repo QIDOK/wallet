@@ -1,0 +1,73 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: wallet
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: wallet
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wallet"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_pgsql
+          coverage: none
+
+      - name: install dependencies
+        run: composer install --no-interaction --no-progress
+
+      - name: unit tests
+        run: composer test
+
+      - name: integration tests
+        run: composer test:integration
+        env:
+          WALLET_TEST_DSN: pgsql:host=127.0.0.1;port=5432;dbname=wallet
+          WALLET_TEST_USER: wallet
+          WALLET_TEST_PASSWORD: secret
+
+      - name: transfer stress test
+        run: php bin/wallet migrate && composer stress 6 20
+        env:
+          WALLET_DSN: pgsql:host=127.0.0.1;port=5432;dbname=wallet
+          WALLET_USER: wallet
+          WALLET_PASSWORD: secret
+
+  static:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: install dependencies
+        run: composer install --no-interaction --no-progress
+
+      - name: phpstan
+        run: composer stan
+
+      - name: code style
+        run: composer cs
