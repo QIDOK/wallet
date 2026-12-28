@@ -20,5 +20,17 @@
         "psr-4": {
             "Wallet\\Tests\\": "tests/"
         }
+    },
+    "scripts": {
+        "test": "phpunit --testsuite unit",
+        "test:integration": "phpunit --testsuite integration",
+        "test:all": "phpunit",
+        "stan": "phpstan analyse --memory-limit=512M",
+        "cs": "php-cs-fixer fix --dry-run --diff",
+        "cs:fix": "php-cs-fixer fix",
+        "stress": "php bin/stress-transfer.php"
+    },
+    "config": {
+        "allow-plugins": {}
     }
 }
