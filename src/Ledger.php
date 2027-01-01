@@ -71,22 +71,7 @@ final class Ledger
                 ->prepare('INSERT INTO transactions (id, kind, reference, idempotency_key, description, created_at) VALUES (?, ?, ?, ?, ?, ?)')
                 ->execute([$transactionId, $kind->value, $reference, $idempotencyKey, $description, time()]);
 
-            $insertEntry = $this->pdo->prepare(
-                'INSERT INTO entries (transaction_id, account_id, amount_minor, created_at) VALUES (?, ?, ?, ?)',
-            );
-
-            $deltas = [];
-
-            foreach ($entries as $entry) {
-                $insertEntry->execute([$transactionId, $entry->accountId, $entry->amountMinor, time()]);
-                $deltas[$entry->accountId] = ($deltas[$entry->accountId] ?? 0) + $entry->amountMinor;
-            }
-
-            foreach ($deltas as $accountId => $delta) {
-                if ($delta < 0) {
-                    $this->assertFundsAvailable($accounts[$accountId], $delta);
-                }
-            }
+            $this->insertEntries($transactionId, $entries, $accounts);
 
             $this->pdo->commit();
 
@@ -148,22 +133,7 @@ final class Ledger
                 ->prepare('INSERT INTO transactions (id, kind, reference, reverses_transaction_id, description, created_at) VALUES (?, ?, ?, ?, ?, ?)')
                 ->execute([$reversalId, TransactionKind::Reversal->value, null, $transactionId, $reason, time()]);
 
-            $insertEntry = $this->pdo->prepare(
-                'INSERT INTO entries (transaction_id, account_id, amount_minor, created_at) VALUES (?, ?, ?, ?)',
-            );
-
-            $deltas = [];
-
-            foreach ($entries as $entry) {
-                $insertEntry->execute([$reversalId, $entry->accountId, $entry->amountMinor, time()]);
-                $deltas[$entry->accountId] = ($deltas[$entry->accountId] ?? 0) + $entry->amountMinor;
-            }
-
-            foreach ($deltas as $accountId => $delta) {
-                if ($delta < 0) {
-                    $this->assertFundsAvailable($accounts[$accountId], $delta);
-                }
-            }
+            $this->insertEntries($reversalId, $entries, $accounts);
 
             $this->pdo->commit();
 
@@ -195,6 +165,34 @@ final class Ledger
         }
 
         return Account::fromRow($data);
+    }
+
+    /**
+     * Write the entries and enforce the balance invariant for every
+     * debited account. Runs inside the caller's transaction, so the
+     * balance check sees what the transaction itself wrote.
+     *
+     * @param list<EntryData> $entries
+     * @param array<string, Account> $accounts
+     */
+    private function insertEntries(string $transactionId, array $entries, array $accounts): void
+    {
+        $insertEntry = $this->pdo->prepare(
+            'INSERT INTO entries (transaction_id, account_id, amount_minor, created_at) VALUES (?, ?, ?, ?)',
+        );
+
+        $deltas = [];
+
+        foreach ($entries as $entry) {
+            $insertEntry->execute([$transactionId, $entry->accountId, $entry->amountMinor, time()]);
+            $deltas[$entry->accountId] = ($deltas[$entry->accountId] ?? 0) + $entry->amountMinor;
+        }
+
+        foreach ($deltas as $accountId => $delta) {
+            if ($delta < 0) {
+                $this->assertFundsAvailable($accounts[$accountId], $delta);
+            }
+        }
     }
 
     /**
