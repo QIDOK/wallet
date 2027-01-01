@@ -160,6 +160,30 @@ final class Ledger
         }
     }
 
+    /**
+     * @return array{id: string, kind: string, reference: ?string, description: ?string, created_at: int, entries: list<array{account_id: string, amount_minor: int}>}|null
+     */
+    public function transaction(string $transactionId): ?array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM transactions WHERE id = ?');
+        $stmt->execute([$transactionId]);
+        $transaction = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($transaction === false) {
+            return null;
+        }
+
+        $entriesStmt = $this->pdo->prepare('SELECT account_id, amount_minor FROM entries WHERE transaction_id = ?');
+        $entriesStmt->execute([$transactionId]);
+
+        $transaction['entries'] = array_map(
+            static fn (array $row): array => ['account_id' => $row['account_id'], 'amount_minor' => (int) $row['amount_minor']],
+            $entriesStmt->fetchAll(PDO::FETCH_ASSOC),
+        );
+
+        return $transaction;
+    }
+
     public function findAccount(string $code, string $currency): ?Account
     {
         $stmt = $this->pdo->prepare('SELECT * FROM accounts WHERE code = ? AND currency = ?');
