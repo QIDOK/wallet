@@ -18,7 +18,8 @@ final class Ledger
 {
     public function __construct(
         private readonly PDO $pdo,
-    ) {}
+    ) {
+    }
 
     public function createAccount(
         string $code,

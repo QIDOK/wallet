@@ -6,4 +6,6 @@ namespace Wallet\Exception;
 
 use RuntimeException;
 
-final class DuplicateTransactionException extends RuntimeException {}
+final class DuplicateTransactionException extends RuntimeException
+{
+}

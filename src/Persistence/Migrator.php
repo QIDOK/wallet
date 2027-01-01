@@ -17,7 +17,8 @@ final class Migrator
     public function __construct(
         private readonly PDO $pdo,
         private readonly string $directory,
-    ) {}
+    ) {
+    }
 
     /**
      * @return list<string> names of migrations applied during this run

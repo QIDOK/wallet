@@ -12,7 +12,8 @@ final readonly class Account
         public string $currency,
         public AccountType $type,
         public bool $allowNegative,
-    ) {}
+    ) {
+    }
 
     /**
      * @param array<string, mixed> $row

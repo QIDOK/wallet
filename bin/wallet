@@ -26,6 +26,7 @@ usage:
   wallet transfer <from-code> <to-code> <currency> <amount-major> [--ref=...]
   wallet balance <code> <currency>
   wallet history <code> <currency>
+  wallet reverse <transaction-id> [--reason=...]
 
 amounts are major units, e.g. 1499.99
 TXT;
@@ -178,6 +179,18 @@ switch ($command) {
                 $row['reference'] ?? '',
             );
         }
+        break;
+
+    case 'reverse':
+        $transactionId = $args[0] ?? null;
+
+        if ($transactionId === null) {
+            $fail('reverse needs a transaction id');
+        }
+
+        $reversalId = $ledger->reverse($transactionId, $options['reason'] ?? null);
+        echo "reversed, transaction {$reversalId}
+";
         break;
 
     default:

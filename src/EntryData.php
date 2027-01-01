@@ -14,5 +14,6 @@ final readonly class EntryData
     public function __construct(
         public string $accountId,
         public int $amountMinor,
-    ) {}
+    ) {
+    }
 }

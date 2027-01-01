@@ -6,4 +6,6 @@ namespace Wallet\Exception;
 
 use RuntimeException;
 
-final class CurrencyMismatchException extends RuntimeException {}
+final class CurrencyMismatchException extends RuntimeException
+{
+}

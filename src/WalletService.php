@@ -16,7 +16,8 @@ final class WalletService
 
     public function __construct(
         private readonly Ledger $ledger,
-    ) {}
+    ) {
+    }
 
     /**
      * Money comes in from outside - the system account goes negative,

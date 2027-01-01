@@ -6,4 +6,6 @@ namespace Wallet\Exception;
 
 use RuntimeException;
 
-final class AccountNotFoundException extends RuntimeException {}
+final class AccountNotFoundException extends RuntimeException
+{
+}
