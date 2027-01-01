@@ -92,6 +92,20 @@ final class Ledger
         }
     }
 
+    /**
+     * Balance as it was at a point in time. Possible because entries
+     * are immutable - history is never edited, only appended to.
+     */
+    public function balanceAt(string $accountId, int $timestamp): Money
+    {
+        $account = $this->account($accountId);
+
+        $stmt = $this->pdo->prepare('SELECT COALESCE(SUM(amount_minor), 0) FROM entries WHERE account_id = ? AND created_at <= ?');
+        $stmt->execute([$accountId, $timestamp]);
+
+        return new Money((int) $stmt->fetchColumn(), $account->currency);
+    }
+
     public function balance(string $accountId): Money
     {
         $account = $this->account($accountId);
